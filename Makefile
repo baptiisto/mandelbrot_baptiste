@@ -1,27 +1,23 @@
-# Makefile pour Mandelbrot TP
-
 CFLAGS=-O3 -g
 LDFLAGS=
+
 TARGET=test mandel
 
-# Cible par défaut
 all: $(TARGET)
 
-# Création de la bibliothèque partagée libppm.so à partir de ppm.c
+# Création de la librairie partagée libppm.so
 libppm.so: ppm.c
 	$(CC) $(CFLAGS) -fPIC -shared $< -o $@
 
-# Compilation de l'exécutable de test
+# Compilation du programme de test
 test: main.c libppm.so
-	$(CC) $(CFLAGS) $< -L. -lppm -Wl,-rpath=. -o $@
+	$(CC) $(CFLAGS) $< -L. -lppm -o $@
 
-# Compilation de l'exécutable Mandelbrot
+# Compilation du programme mandel avec linking mathématique et rpath pour libppm.so
 mandel: mandel.c libppm.so
 	$(CC) $(CFLAGS) $< -L. -lppm -lm -Wl,-rpath=. -o $@
 
-# Nettoyage des fichiers générés
+# Nettoyage des fichiers compilés
 clean:
-	rm -fr $(TARGET) *.so *.ppm
-
-
+	rm -fr $(TARGET) *.so
 

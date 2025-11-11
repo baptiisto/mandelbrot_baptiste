@@ -2,62 +2,86 @@
 #include <complex.h>
 #include <math.h>
 #include "ppm.h"
-
+#include <string.h>
+#include <stdlib.h>
 #define TRSH 2.0
 #define ITER 1024ull
 
-#define SIZEX 1500
-#define SIZEY 1500
+#define SIZEX 500
+#define SIZEY 500
 
-double cx(int x) {
-    /* -2 ---> 1 */
-    static const double qx = 3.0 / (double)SIZEX;
-    return -2.0 + x * qx;
+#define ZOOM_STEPS 10
+#define ZOOM_FACTOR 0.5
+
+double cx(int x, double min, double max) {
+    return min + (max - min) * x / SIZEX;
 }
 
-double cy(int y) {
-    /* -1 ---> 1 */
-    static const double qy = 2.0 / (double)SIZEY;
-    return -1.0 + y * qy;
+double cy(int y, double min, double max) {
+    return min + (max - min) * y / SIZEY;
 }
 
-int main(int argc, char *argv[]) {
+int main() {
     struct ppm_image im;
-    ppm_image_init(&im, SIZEX, SIZEY);
 
-    int i, j;
-    double colref = 255.0 / log(ITER);
+    double xmin = -2.0, xmax = 1.0;
+    double ymin = -1.0, ymax = 1.0;
 
-    for (i = 0; i < SIZEX; ++i) {
-        for (j = 0; j < SIZEY; ++j) {
-            unsigned long int iter = 0;
+    char filenames[ZOOM_STEPS][64];
 
-            double complex c = cx(i) + cy(j) * I;
-            double complex z = 0;
+    for (int step = 0; step < ZOOM_STEPS; ++step) {
+        ppm_image_init(&im, SIZEX, SIZEY);
 
-            while (iter < ITER) {
-                double mod = cabs(z);
-                if (TRSH < mod) {
-                    break;
+        for (int i = 0; i < SIZEX; ++i) {
+            for (int j = 0; j < SIZEY; ++j) {
+                unsigned long iter = 0;
+                double complex c = cx(i, xmin, xmax) + cy(j, ymin, ymax) * I;
+                double complex z = 0;
+
+                while (iter < ITER) {
+                    if (cabs(z) > TRSH) break;
+                    z = z*z + c;
+                    iter++;
                 }
-                z = z * z + c;
-                iter++;
+
+                int r = (iter * 5) % 256;
+                int g = (iter * 15) % 256;
+                int b = (iter * 25) % 256;
+
+                ppm_image_setpixel(&im, i, j, r, g, b);
             }
-
-            // --- Couleur ajoutée depuis color_support ---
-            int r = (iter * 5) % 256; // exemple de palette rouge
-            int g = (iter * 15) % 256; // palette verte
-            int b = (iter * 25) % 256; // palette bleue
-
-            ppm_image_setpixel(&im, i, j, r, g, b);
         }
+
+        sprintf(filenames[step], "m_zoom_%02d.ppm", step);
+        ppm_image_dump(&im, filenames[step]);
+        ppm_image_release(&im);
+
+        printf("Image générée : %s\n", filenames[step]);
+
+        double xmid = (xmin + xmax)/2;
+        double ymid = (ymin + ymax)/2;
+        double xhalf = (xmax - xmin) * ZOOM_FACTOR / 2;
+        double yhalf = (ymax - ymin) * ZOOM_FACTOR / 2;
+        xmin = xmid - xhalf;
+        xmax = xmid + xhalf;
+        ymin = ymid - yhalf;
+        ymax = ymid + yhalf;
     }
 
-    ppm_image_dump(&im, "m.ppm");
-    ppm_image_release(&im);
+    // Création du GIF avec ImageMagick
+    char cmd[1024] = "convert -delay 20 ";
+    for (int step = 0; step < ZOOM_STEPS; ++step) {
+        char temp[64];
+        sprintf(temp, "m_zoom_%02d.ppm ", step);
+        strcat(cmd, temp);
+    }
+    strcat(cmd, "mandelbrot_zoom.gif");
+    int ret = system(cmd);
+	if (ret != 0) {
+    	fprintf(stderr, "Erreur lors de l'exécution de la commande : %d\n", ret);
+	}
 
-    printf("Image générée : m.ppm\n");
-
+    printf("GIF généré : mandelbrot_zoom.gif\n");
     return 0;
 }
 
